@@ -1,0 +1,12 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+# Research data
+data/
+*.csv
+*.xlsx
+*.xls
+*.tsv
+*.sav
+*.rds
