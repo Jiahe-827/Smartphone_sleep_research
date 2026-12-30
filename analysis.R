@@ -4,7 +4,7 @@
 
 # 1. Load packages
 library(readxl)
-
+library(flextable)
 # 2. Import data
 survey <- read_excel("data/data.xlsx")
 View(survey)
@@ -123,16 +123,297 @@ summary(survey_clean$phone_pre_min)
 
 sum(is.na(survey_clean$sleep_duration_min))
 sum(is.na(survey_clean$phone_pre_min))
+# Check age
+
+summary(survey_clean$age)
+sum(is.na(survey_clean$age))
+# Recode academic stress
+
+survey_clean$stress_score <- as.numeric(
+  substr(survey_clean$stress, 1, 1)
+)
+
+table(survey_clean$stress, survey_clean$stress_score,
+      useNA = "ifany")
+# Calculate nap duration in minutes
+
+survey_clean$nap_duration_min <-
+  survey_clean$nap_hour * 60 + survey_clean$nap_min
+
+summary(survey_clean$nap_duration_min)
+sum(is.na(survey_clean$nap_duration_min))
+# Create a dataset for regression analysis
+
+regression_data <- survey_clean[, c(
+  "sleep_duration_min",
+  "phone_pre_min",
+  "age",
+  "stress_score",
+  "nap_duration_min"
+)]
+
+# Remove observations with missing regression variables
+
+regression_data <- na.omit(regression_data)
+
+# Check the final sample size
+
+dim(regression_data)
+
 # 4. Descriptive statistics
+# Descriptive statistics for regression variables
 
+descriptive_stats <- data.frame(
+  N = sapply(regression_data, length),
+  Mean = sapply(regression_data, mean),
+  SD = sapply(regression_data, sd),
+  Median = sapply(regression_data, median),
+  Min = sapply(regression_data, min),
+  Max = sapply(regression_data, max)
+)
 
+descriptive_stats <- round(descriptive_stats, 2)
+
+print(descriptive_stats)
+# Create a formatted descriptive statistics table
+
+descriptive_word <- data.frame(
+  Variable = c(
+    "Nightly sleep duration (min)",
+    "Pre-bedtime smartphone use (min)",
+    "Age (years)",
+    "Academic stress (1-5)",
+    "Nap duration (min)"
+  ),
+  descriptive_stats,
+  row.names = NULL
+)
+
+# Apply three-line table formatting
+
+desc_table <- flextable(descriptive_word)
+
+desc_table <- theme_booktabs(desc_table)
+desc_table <- font(desc_table, fontname = "Times New Roman")
+desc_table <- fontsize(desc_table, size = 11)
+desc_table <- bold(desc_table, part = "header")
+desc_table <- align(desc_table, align = "center", part = "all")
+desc_table <- align(desc_table, j = "Variable", align = "left")
+desc_table <- colformat_double(
+  desc_table,
+  j = c("Mean", "SD", "Median", "Min", "Max"),
+  digits = 2
+)
+desc_table <- autofit(desc_table)
+
+desc_table
+# Export descriptive statistics table to Word
+
+desc_table <- font(
+  desc_table,
+  fontname = "Times New Roman",
+  part = "all"
+)
+
+desc_table <- fontsize(desc_table, size = 11, part = "all")
+
+desc_table <- autofit(desc_table)
+
+dir.create("outputs", showWarnings = FALSE)
+
+save_as_docx(
+  "Table 1. Descriptive statistics of regression variables" = desc_table,
+  path = "outputs/descriptive_statistics.docx"
+)
 # 5. Correlation analysis
+# Pearson correlation between smartphone use and sleep duration
 
+correlation_result <- cor.test(
+  regression_data$phone_pre_min,
+  regression_data$sleep_duration_min,
+  method = "pearson"
+)
+
+print(correlation_result)
+# Calculate the correlation matrix
+
+correlation_matrix <- cor(
+  regression_data,
+  method = "pearson"
+)
+
+# Display the correlation matrix
+# Calculate correlation coefficients with significance stars
+
+cor_display <- matrix(
+  "",
+  nrow = ncol(regression_data),
+  ncol = ncol(regression_data)
+)
+
+for (i in 1:ncol(regression_data)) {
+  for (j in 1:i) {
+    if (i == j) {
+      cor_display[i, j] <- "1.000"
+    } else {
+      test <- cor.test(
+        regression_data[[i]],
+        regression_data[[j]],
+        method = "pearson"
+      )
+      
+      p <- test$p.value
+      
+      stars <- ifelse(
+        p < 0.001, "***",
+        ifelse(p < 0.01, "**",
+               ifelse(p < 0.05, "*", ""))
+      )
+      
+      cor_display[i, j] <- paste0(
+        sprintf("%.3f", test$estimate),
+        stars
+      )
+    }
+  }
+}
+
+# Prepare the correlation table
+
+cor_word <- data.frame(
+  Variable = c(
+    "1. Nightly sleep duration",
+    "2. Pre-bedtime smartphone use",
+    "3. Age",
+    "4. Academic stress",
+    "5. Nap duration"
+  ),
+  cor_display,
+  row.names = NULL
+)
+
+names(cor_word) <- c("Variable", "1", "2", "3", "4", "5")
+
+# Create a three-line correlation table
+
+cor_table <- flextable(cor_word)
+cor_table <- theme_booktabs(cor_table)
+
+cor_table <- add_footer_lines(
+  cor_table,
+  values = "Note. * p < .05; ** p < .01; *** p < .001."
+)
+
+cor_table <- font(
+  cor_table,
+  fontname = "Times New Roman",
+  part = "all"
+)
+
+cor_table <- fontsize(cor_table, size = 11, part = "all")
+cor_table <- bold(cor_table, part = "header")
+cor_table <- align(cor_table, align = "center", part = "all")
+cor_table <- align(cor_table, j = "Variable", align = "left")
+cor_table <- align(cor_table, align = "left", part = "footer")
+cor_table <- autofit(cor_table)
+
+cor_table
+
+# Export the correlation table to Word
+
+save_as_docx(
+  "Table 2. Pearson correlation matrix (N = 199)" = cor_table,
+  path = "outputs/correlation_matrix.docx"
+)
+print(round(correlation_matrix, 3))
 
 # 6. Regression analysis
-
 ## 6.1 Simple linear regression
+# Estimate the simple linear regression model
 
+model1 <- lm(
+  sleep_duration_min ~ phone_pre_min,
+  data = regression_data
+)
+
+# Display the regression results
+summary(model1)
+# Prepare simple linear regression results
+
+model1_summary <- summary(model1)
+coef1 <- model1_summary$coefficients
+p1 <- coef1[, 4]
+
+# Add significance stars
+
+stars1 <- ifelse(
+  p1 < 0.001, "***",
+  ifelse(p1 < 0.01, "**",
+         ifelse(p1 < 0.05, "*", ""))
+)
+
+# Create the regression results table
+
+model1_word <- data.frame(
+  Variable = c(
+    "Constant",
+    "Pre-bedtime smartphone use",
+    "Observations",
+    "R-squared",
+    "Adjusted R-squared",
+    "F-statistic"
+  ),
+  Coefficient = c(
+    paste0(sprintf("%.3f", coef1[, 1]), stars1),
+    nobs(model1),
+    sprintf("%.3f", model1_summary$r.squared),
+    sprintf("%.3f", model1_summary$adj.r.squared),
+    sprintf("%.3f", model1_summary$fstatistic[1])
+  ),
+  SE = c(sprintf("%.3f", coef1[, 2]), rep("", 4)),
+  t = c(sprintf("%.3f", coef1[, 3]), rep("", 4)),
+  p = c(
+    ifelse(p1 < 0.001, "< .001", sprintf("%.4f", p1)),
+    rep("", 4)
+  ),
+  row.names = NULL
+)
+
+# Apply three-line table formatting
+
+model1_table <- flextable(model1_word)
+model1_table <- theme_booktabs(model1_table)
+
+model1_table <- add_footer_lines(
+  model1_table,
+  values = c(
+    "Note. Dependent variable: nightly sleep duration (minutes).",
+    "SE = standard error.",
+    "* p < .05; ** p < .01; *** p < .001."
+  )
+)
+
+model1_table <- font(
+  model1_table,
+  fontname = "Times New Roman",
+  part = "all"
+)
+
+model1_table <- fontsize(model1_table, size = 11, part = "all")
+model1_table <- bold(model1_table, part = "header")
+model1_table <- align(model1_table, align = "center", part = "all")
+model1_table <- align(model1_table, j = "Variable", align = "left")
+model1_table <- align(model1_table, align = "left", part = "footer")
+model1_table <- autofit(model1_table)
+
+model1_table
+
+# Export simple linear regression results to Word
+
+save_as_docx(
+  "Table 3. Simple linear regression results" = model1_table,
+  path = "outputs/simple_linear_regression.docx"
+)
 ## 6.2 Multiple linear regression with control variables
 
 ## 6.3 Regression diagnostics
