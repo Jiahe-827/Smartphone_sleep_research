@@ -5,6 +5,7 @@
 # 1. Load packages
 library(readxl)
 library(flextable)
+library(ggplot2)
 # 2. Import data
 survey <- read_excel("data/data.xlsx")
 View(survey)
@@ -415,10 +416,204 @@ save_as_docx(
   path = "outputs/simple_linear_regression.docx"
 )
 ## 6.2 Multiple linear regression with control variables
+# Estimate multiple linear regression with control variables
 
+model2 <- lm(
+  sleep_duration_min ~ phone_pre_min +
+    age +
+    stress_score +
+    nap_duration_min,
+  data = regression_data
+)
+
+# Display the regression results
+
+summary(model2)
+# Prepare multiple linear regression results
+
+model2_summary <- summary(model2)
+coef2 <- model2_summary$coefficients
+p2 <- coef2[, 4]
+
+# Add significance stars
+
+stars2 <- ifelse(
+  p2 < 0.001, "***",
+  ifelse(p2 < 0.01, "**",
+         ifelse(p2 < 0.05, "*", ""))
+)
+
+# Create the regression results table
+
+model2_word <- data.frame(
+  Variable = c(
+    "Constant",
+    "Pre-bedtime smartphone use",
+    "Age",
+    "Academic stress",
+    "Nap duration",
+    "Observations",
+    "R-squared",
+    "Adjusted R-squared",
+    "F-statistic"
+  ),
+  Coefficient = c(
+    paste0(sprintf("%.3f", coef2[, 1]), stars2),
+    nobs(model2),
+    sprintf("%.3f", model2_summary$r.squared),
+    sprintf("%.3f", model2_summary$adj.r.squared),
+    sprintf("%.3f", model2_summary$fstatistic[1])
+  ),
+  SE = c(sprintf("%.3f", coef2[, 2]), rep("", 4)),
+  t = c(sprintf("%.3f", coef2[, 3]), rep("", 4)),
+  p = c(
+    ifelse(p2 < 0.001, "< .001", sprintf("%.4f", p2)),
+    rep("", 4)
+  ),
+  row.names = NULL
+)
+
+# Apply three-line table formatting
+
+model2_table <- flextable(model2_word)
+model2_table <- theme_booktabs(model2_table)
+
+model2_table <- add_footer_lines(
+  model2_table,
+  values = c(
+    "Note. Dependent variable: nightly sleep duration (minutes).",
+    "SE = standard error.",
+    "* p < .05; ** p < .01; *** p < .001."
+  )
+)
+
+model2_table <- font(
+  model2_table,
+  fontname = "Times New Roman",
+  part = "all"
+)
+
+model2_table <- fontsize(model2_table, size = 11, part = "all")
+model2_table <- bold(model2_table, part = "header")
+model2_table <- align(model2_table, align = "center", part = "all")
+model2_table <- align(model2_table, j = "Variable", align = "left")
+model2_table <- align(model2_table, align = "left", part = "footer")
+model2_table <- autofit(model2_table)
+
+model2_table
+
+# Export multiple linear regression results to Word
+
+save_as_docx(
+  "Table 4. Multiple linear regression results" = model2_table,
+  path = "outputs/multiple_linear_regression.docx"
+)
 ## 6.3 Regression diagnostics
+# Multicollinearity test (VIF)
 
-## 6.4 Robustness checks
+predictor_names <- c(
+  "phone_pre_min",
+  "age",
+  "stress_score",
+  "nap_duration_min"
+)
 
+vif_values <- sapply(predictor_names, function(var) {
+  
+  auxiliary_model <- lm(
+    reformulate(
+      setdiff(predictor_names, var),
+      response = var
+    ),
+    data = regression_data
+  )
+  
+  1 / (1 - summary(auxiliary_model)$r.squared)
+})
 
+# Display VIF results
+
+print(round(vif_values, 3))
+# Prepare VIF results table
+
+vif_word <- data.frame(
+  Variable = c(
+    "Pre-bedtime smartphone use",
+    "Age",
+    "Academic stress",
+    "Nap duration"
+  ),
+  VIF = as.numeric(vif_values[predictor_names])
+)
+
+# Apply three-line table formatting
+
+vif_table <- flextable(vif_word)
+vif_table <- theme_booktabs(vif_table)
+
+vif_table <- font(
+  vif_table,
+  fontname = "Times New Roman",
+  part = "all"
+)
+
+vif_table <- fontsize(vif_table, size = 11, part = "all")
+vif_table <- bold(vif_table, part = "header")
+vif_table <- align(vif_table, align = "center", part = "all")
+vif_table <- align(vif_table, j = "Variable", align = "left")
+vif_table <- colformat_double(vif_table, j = "VIF", digits = 3)
+vif_table <- autofit(vif_table)
+
+vif_table
+
+# Export VIF results to Word
+
+save_as_docx(
+  "Table 5. Variance inflation factor (VIF) results" = vif_table,
+  path = "outputs/vif_results.docx"
+)
 # 7. Data visualisation
+# Scatter plot with linear regression line
+
+scatter_plot <- ggplot(
+  regression_data,
+  aes(
+    x = phone_pre_min,
+    y = sleep_duration_min
+  )
+) +
+  geom_point(
+    colour = "grey40",
+    alpha = 0.6,
+    size = 2
+  ) +
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    se = TRUE,
+    level = 0.95,
+    colour = "#245784",
+    fill = "#B8D0E5"
+  ) +
+  labs(
+    x = "Pre-bedtime smartphone use (minutes)",
+    y = "Nightly sleep duration (minutes)"
+  ) +
+  theme_classic(
+    base_size = 12,
+    base_family = "Times New Roman"
+  )
+
+print(scatter_plot)
+
+# Export the scatter plot
+
+ggsave(
+  filename = "outputs/scatter_plot.png",
+  plot = scatter_plot,
+  width = 6.5,
+  height = 4.5,
+  units = "in",
+  dpi = 300,
+  bg = "white"
+)
